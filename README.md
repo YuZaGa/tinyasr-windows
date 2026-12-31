@@ -26,7 +26,7 @@ The first run downloads the model pack for the language (~30–38 MB) plus the V
 - **Any speech audio/video** — recordings of meetings, interviews, podcasts, talks, voice memos, screen recordings, downloaded videos; MP4/M4A/AAC, WebM/MKV/Opus, MP3, WAV, FLAC, OGG/Vorbis and other formats.
 - **Timestamped output** — `json` (segments + word timestamps), `srt`, `txt`. Pick formats with `--format`.
 - **Self-contained** — decoding is built in and audio is resampled to 16 kHz mono in streaming mode so long recordings don't fill up RAM.
-- **One language per run** — TinyASR does one language at a time: `en`, `hi`, `es`, `ru`, `zh`, `ja`, … (76 language codes across 41 packs; run `--list-languages`).
+- **One language per run** — TinyASR does one language at a time: `en`, `hi`, `es`, `ru`, `zh`, `ja`, … (37 model packs covering 94 language codes/variants including regional and script variants like `ar-EG`, `hi-Deva`, `zh-Hans`, `zh-Hant`; run `--list-languages`).
 - **Same accuracy as upstream** — same model files, same beam default (4), same VAD; `--threads` does not change the text.
 
 ## Examples
@@ -130,7 +130,7 @@ Release builds in CI are produced by [`.github/workflows/windows.yml`](.github/w
 
 - Windows x64 only for the prebuilt binary (the CLI is plain Rust and should build on other platforms, but only Windows is tested/packaged).
 - One language per run; mixed-language files need the dominant language or manual splitting.
-- TinyASR recognises speech; it does not keep speaker labels or non-speech audio. For technical lectures, keep the slides in the loop alongside the transcript.
+- TinyASR recognises speech; it does not do speaker diarization (no "who said what" labels) or non-speech audio. For technical lectures, keep the slides in the loop alongside the transcript.
 - Model downloads need network access on first use. Set `HF_ENDPOINT` to use a Hugging Face mirror.
 - 64-bit x86 CPU with AVX2 recommended for the full SIMD kernels; older CPUs fall back to safer kernels automatically (the engine dispatches at runtime).
 
