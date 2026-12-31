@@ -12,10 +12,10 @@ Grab `tinyasr-windows-x64.zip` from the [latest release](../../releases/latest),
 
 ```powershell
 # one file
-.\tinyasr-windows.exe transcribe "C:\Tutorials\lecture.mp4" --lang en --out transcripts
+.\tinyasr-windows.exe transcribe "C:\Lectures\lecture.mp4" --lang en --out transcripts
 
 # a whole folder (scanned recursively for audio/video files)
-.\tinyasr-windows.exe transcribe "C:\Tutorials\Java" --lang hi --threads 8 --out transcripts
+.\tinyasr-windows.exe transcribe "C:\Lectures\course" --lang hi --threads 8 --out transcripts
 ```
 
 The first run downloads the model pack for the language (~30–38 MB) plus the VAD/paragraph models into `%USERPROFILE%\.cache\tinyasr\<revision>\`. Downloads go through `curl.exe` (built into Windows 10/11) from Hugging Face and are SHA-256 checked.
@@ -32,12 +32,12 @@ The first run downloads the model pack for the language (~30–38 MB) plus the V
 
 ```powershell
 # English lecture, all three formats into an output folder
-.\tinyasr-windows.exe transcribe "C:\Tutorials\Arpit Bhayani\LLD\17. Load Balancers.mp4" `
+.\tinyasr-windows.exe transcribe "C:\Lectures\lecture-01.mp4" `
   --lang en --threads 8 --out transcripts
 
 # Hinglish course folder, JSON only, with topic hotwords
-.\tinyasr-windows.exe transcribe "C:\Tutorials\Shreyansh Jain YT\Java" `
-  --lang hi --format json --out transcripts --hotwords "ThreadPoolExecutor,Java,Garbage Collector"
+.\tinyasr-windows.exe transcribe "C:\Lectures\course" `
+  --lang hi --format json --out transcripts --hotwords "Load Balancer,Consistent Hashing"
 
 # Force a specific model pack
 .\tinyasr-windows.exe transcribe lecture.webm --lang hi --model hi-mr-ur
@@ -70,16 +70,16 @@ For `lecture.mp4`, files are written to the `--out` directory as `lecture.json`,
 
 ```json
 {
-  "file": "C:\\Tutorials\\lecture.mp4",
+  "file": "C:\\Lectures\\lecture.mp4",
   "language": "en",
   "model": "en-ru-uk",
   "duration": 928.043,
-  "text": "So let's talk about load balancers. ...",
+  "text": "This is the first sentence of the lecture. ...",
   "segments": [
-    { "start": 0.72, "end": 2.68, "text": "So let's talk about load balancers." }
+    { "start": 0.72, "end": 2.68, "text": "This is the first sentence of the lecture." }
   ],
   "words": [
-    { "text": "So", "start": 0.72, "end": 0.9, "join": false }
+    { "text": "This", "start": 0.72, "end": 0.9, "join": false }
   ]
 }
 ```
@@ -94,9 +94,9 @@ Measured on an Intel Core 5 210H (8 cores / 12 threads), Windows 11, `--threads 
 
 | Input | Audio | Time | Realtime factor |
 |---|---:|---:|---:|
-| `17. Load Balancers.mp4` (English, AAC) | 15:28 | 21.5–22.3 s | 42–43× |
-| Java lecture `.webm` (Hinglish, Opus) | 6:15 | 7.8–8.8 s | 43–48× |
-| Same Hinglish audio in WSL `tinyasr --threads 8` (after ffmpeg extract) | 6:15 | 9.3 s | ~40× |
+| English lecture, MP4 (AAC) | 15:28 | 21.5–22.3 s | 42–43× |
+| Hinglish lecture, WebM (Opus) | 6:15 | 7.8–8.8 s | 43–48× |
+| Same Hinglish audio in WSL `tinyasr --threads 8` (transcribe only, after ffmpeg extract) | 6:15 | 9.3 s | ~40× |
 
 Model files are cached after the first download; a 3-hour lecture is roughly 4–5 minutes of CPU on this machine. Keep one transcription running at a time — running several in parallel splits the same cores and will not finish the batch faster.
 
