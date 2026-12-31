@@ -2,7 +2,7 @@
 
 A native Windows command-line build of [tinyasr](https://github.com/dkaraush/tinyasr) — the ~35 MB offline speech-to-text model. Pure Rust, one `.exe`, no Python and no WSL.
 
-I built this for one use case: **batch-transcribing recorded lecture folders** into timestamped JSON / SRT / TXT for a note-taking pipeline. Sharing it in case someone needs the same thing on Windows. Measured speed numbers are in [Performance](#performance) below.
+If you want to run TinyASR on Windows and can't use the Linux/macOS setup — or just don't want to set up WSL or Python — this is meant to be the straightforward alternative: unzip one exe and point it at a file or a folder. I built it for **batch-transcribing recorded lecture folders** into timestamped JSON / SRT / TXT for a note-taking pipeline; sharing it in case someone needs the same thing on Windows.
 
 > Unofficial Windows build of [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr) (Apache-2.0). Not affiliated with or endorsed by the upstream project. Same engine and model files; this repo adds the Windows CLI, build and release setup. See [NOTICE](NOTICE).
 
