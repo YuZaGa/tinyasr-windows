@@ -18,7 +18,7 @@ Grab `tinyasr-windows-x64.zip` from the [latest release](../../releases/latest),
 .\tinyasr-windows.exe transcribe "C:\Lectures\course" --lang hi --threads 8 --out transcripts
 ```
 
-The first run downloads the model pack for the language (~30–38 MB) plus the VAD/paragraph models into `%USERPROFILE%\.cache\tinyasr\<revision>\`. Downloads go through `curl.exe` (built into Windows 10/11) from Hugging Face and are SHA-256 checked.
+The first run downloads the model pack for the language (~30–38 MB) plus the VAD/paragraph models into `%USERPROFILE%\.cache\tinyasr\<revision>\`. Downloads go through `curl.exe` (built into Windows 10/11) from Hugging Face and are SHA-256 checked. With `--lang auto`, the language-ID model (`tinylid`, ~4 MB) is downloaded as well.
 
 ## What it does
 
@@ -26,7 +26,7 @@ The first run downloads the model pack for the language (~30–38 MB) plus the V
 - **Any speech audio/video** — recordings of meetings, interviews, podcasts, talks, voice memos, screen recordings, downloaded videos; MP4/M4A/AAC, WebM/MKV/Opus, MP3, WAV, FLAC, OGG/Vorbis and other formats.
 - **Timestamped output** — `json` (segments + word timestamps), `srt`, `txt`. Pick formats with `--format`.
 - **Self-contained** — decoding is built in and audio is resampled to 16 kHz mono in streaming mode so long recordings don't fill up RAM.
-- **One language per run** — TinyASR does one language at a time: `en`, `hi`, `es`, `ru`, `zh`, `ja`, … (37 model packs covering 94 language codes/variants including regional and script variants like `ar-EG`, `hi-Deva`, `zh-Hans`, `zh-Hant`; run `--list-languages`).
+- **One language at a time — or auto-detect** — TinyASR recognises one language per file: `en`, `hi`, `es`, `ru`, `zh`, `ja`, … (37 model packs covering 94 language codes/variants including regional and script variants like `ar-EG`, `hi-Deva`, `zh-Hans`, `zh-Hant`; run `--list-languages`). Pass `--lang <code>` to choose it, or `--lang auto` to let the bundled `tinylid` model pick from the opening speech.
 - **Same accuracy as upstream** — same model files, same beam default (4), same VAD; `--threads` does not change the text.
 
 ## Examples
@@ -40,6 +40,9 @@ The first run downloads the model pack for the language (~30–38 MB) plus the V
 .\tinyasr-windows.exe transcribe "C:\Lectures\course" `
   --lang hi --format json --out transcripts --hotwords "Load Balancer,Consistent Hashing"
 
+# Detect the language automatically (downloads tinylid on first use)
+.\tinyasr-windows.exe transcribe "C:\Lectures\course" --lang auto --out transcripts
+
 # Force a specific model pack
 .\tinyasr-windows.exe transcribe lecture.webm --lang hi --model hi-mr-ur
 
@@ -51,7 +54,7 @@ The first run downloads the model pack for the language (~30–38 MB) plus the V
 
 | Option | Description |
 |---|---|
-| `-l, --lang <CODE>` | Language to recognise (required), e.g. `en`, `hi`, `es`, `ru`, `zh` |
+| `-l, --lang <CODE>` | Language to recognise (required): `en`, `hi`, `es`, `ru`, `zh`, … or `auto` to detect it from the opening speech with `tinylid` (works per file; downloads `tinylid` on first use) |
 | `-m, --model <PACK>` | Force a model pack (e.g. `en-ru-uk`, `hi-mr-ur`). Default: picked from `--lang` |
 | `-t, --threads <N>` | CPU threads (default `8`; 8 was fastest on a 4P+4E hybrid laptop — 12 threads was slower) |
 | `-b, --beam <N>` | Beam width (default `4`; `1` is greedy/faster) |
@@ -129,7 +132,7 @@ Release builds in CI are produced by [`.github/workflows/windows.yml`](.github/w
 ## Limitations
 
 - Windows x64 only for the prebuilt binary (the CLI is plain Rust and should build on other platforms, but only Windows is tested/packaged).
-- One language per run; mixed-language files need the dominant language or manual splitting.
+- One language per file. `--lang auto` detects it from the opening speech with `tinylid` (about a second of extra work per file), so mixed-language folders work; however heavily code-switched audio (e.g. Hinglish) may still be detected as English — pass `--lang hi` explicitly if that happens.
 - TinyASR recognises speech; it does not do speaker diarization (no "who said what" labels) or non-speech audio. For technical lectures, keep the slides in the loop alongside the transcript.
 - Model downloads need network access on first use. Set `HF_ENDPOINT` to use a Hugging Face mirror.
 - 64-bit x86 CPU with AVX2 recommended for the full SIMD kernels; older CPUs fall back to safer kernels automatically (the engine dispatches at runtime).

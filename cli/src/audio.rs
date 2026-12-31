@@ -19,6 +19,26 @@ pub const TARGET_RATE: u32 = tinyasr::SAMPLE_RATE; // 16000
 /// Decode an audio/video file to 16 kHz mono f32, streaming chunks to `feed`.
 /// Returns the duration of the produced 16 kHz audio in seconds.
 pub fn decode_file_to_16k<F: FnMut(&[f32])>(path: &Path, mut feed: F) -> Result<f64, String> {
+    decode_inner(path, None, &mut feed)
+}
+
+/// Decode only the first `seconds` of an audio/video file to 16 kHz mono f32.
+/// Used for spoken-language detection (tinylid only needs the opening speech).
+pub fn decode_prefix_to_16k(path: &Path, seconds: f64) -> Result<Vec<f32>, String> {
+    let limit = (seconds.max(0.1) * TARGET_RATE as f64) as usize;
+    let mut out: Vec<f32> = Vec::with_capacity(limit + 8192);
+    decode_inner(path, Some(limit), &mut |chunk: &[f32]| {
+        out.extend_from_slice(chunk)
+    })?;
+    out.truncate(limit);
+    Ok(out)
+}
+
+fn decode_inner<F: FnMut(&[f32])>(
+    path: &Path,
+    limit: Option<usize>,
+    feed: &mut F,
+) -> Result<f64, String> {
     let file = File::open(path).map_err(|e| format!("cannot open file: {e}"))?;
     let mss = MediaSourceStream::new(Box::new(file), Default::default());
 
@@ -56,7 +76,6 @@ pub fn decode_file_to_16k<F: FnMut(&[f32])>(path: &Path, mut feed: F) -> Result<
     let mut interleaved: Vec<f32> = Vec::new();
     let mut mono: Vec<f32> = Vec::new();
     let mut resampler: Option<PolyResampler> = None;
-    let mut input_rate: u32 = 0;
     let mut produced: u64 = 0;
 
     loop {
@@ -109,21 +128,26 @@ pub fn decode_file_to_16k<F: FnMut(&[f32])>(path: &Path, mut feed: F) -> Result<
             feed(&mono);
         } else {
             if resampler.is_none() {
-                input_rate = rate;
                 resampler = Some(PolyResampler::new(rate, TARGET_RATE));
             }
             let rs = resampler.as_mut().unwrap();
-            rs.push(&mono, &mut feed);
+            rs.push(&mono, &mut *feed);
+            produced = rs.total_out;
+        }
+        if let Some(lim) = limit {
+            if produced as usize >= lim {
+                break;
+            }
+        }
+    }
+
+    if limit.is_none() {
+        if let Some(rs) = resampler.as_mut() {
+            rs.finish(&mut *feed);
             produced = rs.total_out;
         }
     }
 
-    if let Some(rs) = resampler.as_mut() {
-        rs.finish(&mut feed);
-        produced = rs.total_out;
-    }
-
-    let _ = input_rate;
     Ok(produced as f64 / TARGET_RATE as f64)
 }
 

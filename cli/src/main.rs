@@ -67,7 +67,7 @@ INPUT:
   One or more audio/video files, or folders (scanned recursively for media files).
 
 OPTIONS:
-  -l, --lang <CODE>       Language to recognise, e.g. en, hi, es, ru, zh (required)
+  -l, --lang <CODE>       Language to recognise, e.g. en, hi, es, ru, zh, or \"auto\" to detect it from the opening speech (required)
   -m, --model <PACK>      Force a model pack (e.g. en-ru-uk, hi-mr-ur). Default: picked from --lang
   -t, --threads <N>       CPU threads (default: 8)
   -b, --beam <N>          Beam width; higher is slower and more accurate (default: 4)
@@ -93,6 +93,12 @@ fn main() -> ExitCode {
     }
 }
 
+#[derive(Clone)]
+enum LangMode {
+    Fixed(String),
+    Auto,
+}
+
 fn run() -> Result<ExitCode, String> {
     let args = parse_args()?;
     let manifest: Manifest =
@@ -103,17 +109,32 @@ fn run() -> Result<ExitCode, String> {
         return Ok(ExitCode::SUCCESS);
     }
 
-    let lang = normalize_lang(
-        args.lang
-            .as_deref()
-            .ok_or_else(|| "missing --lang <CODE> (try --list-languages)".to_string())?,
-    );
-    if lang.is_empty() {
-        return Err("--lang is empty".to_string());
-    }
+    let raw_lang = args
+        .lang
+        .as_deref()
+        .ok_or_else(|| "missing --lang <CODE> or --lang auto (try --list-languages)".to_string())?;
+    let mode = if raw_lang.trim().eq_ignore_ascii_case("auto") {
+        LangMode::Auto
+    } else {
+        let l = normalize_lang(raw_lang);
+        if l.is_empty() {
+            return Err("--lang is empty".to_string());
+        }
+        LangMode::Fixed(l)
+    };
 
-    let (pack_file, pack_info) = resolve_pack(&manifest, &lang, args.model.as_deref())?;
-    let model_name = pack_file.trim_end_matches(".tzf").to_string();
+    let forced_pack: Option<(String, &FileInfo)> = match &args.model {
+        Some(_) => Some(resolve_pack(&manifest, "en", args.model.as_deref())?),
+        None => None,
+    };
+
+    let fixed_pack: Option<(String, &FileInfo)> = match &mode {
+        LangMode::Fixed(lang) => Some(match &forced_pack {
+            Some((pf, pi)) => (pf.clone(), *pi),
+            None => resolve_pack(&manifest, lang, None)?,
+        }),
+        LangMode::Auto => None,
+    };
 
     let files = collect_files(&args.inputs)?;
     if files.is_empty() {
@@ -130,7 +151,6 @@ fn run() -> Result<ExitCode, String> {
         }
     };
 
-    let asr_path = ensure_file(&pack_file, &cache_dir, &manifest, pack_info, args.quiet)?;
     let vad_info = manifest
         .files
         .get("silero_vad.onnx")
@@ -156,46 +176,144 @@ fn run() -> Result<ExitCode, String> {
         None => None,
     };
 
-    let mut models = Models::load_file(&asr_path, &vad_path)
-        .map_err(|e| format!("failed to load model: {e}"))?;
-    if let Some(p) = &para_path {
-        if let Err(e) = models.set_para_file(Some(p)) {
-            if !args.quiet {
-                eprintln!("warning: paragraph model not loaded: {e}");
-            }
-        }
-    }
-    models.set_threads(args.threads);
-
     let out_dir = args.out.clone().unwrap_or_else(|| PathBuf::from("."));
     fs::create_dir_all(&out_dir)
         .map_err(|e| format!("cannot create output directory {}: {e}", out_dir.display()))?;
 
-    if !args.quiet {
-        eprintln!(
-            "tinyasr-windows v{VERSION} | model: {pack_file} | lang: {lang} | threads: {} | beam: {} | files: {}",
-            args.threads,
-            args.beam,
-            files.len()
-        );
-    }
-
-    let ctx = Ctx {
-        models: &models,
-        lang: &lang,
-        model_name: &model_name,
-        beam: args.beam,
-        formats: &args.formats,
-        out_dir: &out_dir,
-        hotwords: args.hotwords.as_deref(),
-        quiet: args.quiet,
+    let auto_candidates: Vec<String> = match &mode {
+        LangMode::Auto => match &forced_pack {
+            Some((_, pi)) => canonical_languages(&pi.languages),
+            None => manifest_candidates(&manifest),
+        },
+        LangMode::Fixed(_) => Vec::new(),
     };
+
+    let mut loaded: BTreeMap<String, Models> = BTreeMap::new();
+    let mut lid_model: Option<tinyasr::lid::Model> = None;
+
+    match &mode {
+        LangMode::Fixed(lang) => {
+            let (pf, pi) = fixed_pack.as_ref().unwrap();
+            let m = load_models(
+                pf,
+                pi,
+                &manifest,
+                &cache_dir,
+                &vad_path,
+                para_path.as_deref(),
+                args.threads,
+                args.quiet,
+            )?;
+            loaded.insert(pf.clone(), m);
+            if !args.quiet {
+                eprintln!(
+                    "tinyasr-windows v{VERSION} | model: {pf} | lang: {lang} | threads: {} | beam: {} | files: {}",
+                    args.threads,
+                    args.beam,
+                    files.len()
+                );
+            }
+        }
+        LangMode::Auto => {
+            let l = load_lid(&manifest, &cache_dir, &vad_path, args.threads, args.quiet)?;
+            lid_model = Some(l);
+            if !args.quiet {
+                eprintln!(
+                    "tinyasr-windows v{VERSION} | lang: auto (tinylid) | model: {} | threads: {} | beam: {} | files: {}",
+                    forced_pack
+                        .as_ref()
+                        .map(|(p, _)| p.as_str())
+                        .unwrap_or("auto"),
+                    args.threads,
+                    args.beam,
+                    files.len()
+                );
+            }
+        }
+    }
 
     let started = Instant::now();
     let mut ok = 0usize;
     let mut failed = 0usize;
     for (i, file) in files.iter().enumerate() {
-        match process_one(&ctx, file, i, files.len()) {
+        let result: Result<(), String> = (|| {
+            let (lang, pack_file) = match &mode {
+                LangMode::Fixed(lang) => (lang.clone(), fixed_pack.as_ref().unwrap().0.clone()),
+                LangMode::Auto => {
+                    let lid = lid_model.as_ref().unwrap();
+                    let prefix = audio::decode_prefix_to_16k(file, 60.0)?;
+                    let cand_refs: Vec<&str> = auto_candidates.iter().map(|s| s.as_str()).collect();
+                    let (det, p) = lid.detect(&prefix, &cand_refs).ok_or_else(|| {
+                        "could not detect spoken language (no speech found?); pass --lang manually"
+                            .to_string()
+                    })?;
+                    if !args.quiet {
+                        eprintln!(
+                            "[{}/{}] {} | language detected: {det} (p={:.2})",
+                            i + 1,
+                            files.len(),
+                            file.display(),
+                            p
+                        );
+                        if p < 0.7 && forced_pack.is_none() {
+                            eprintln!(
+                                "      warning: low language-detection confidence ({p:.2}); for Hinglish or mixed audio, pass --lang explicitly"
+                            );
+                        }
+                    }
+                    let pack_file = match &forced_pack {
+                        Some((pf, _)) => pf.clone(),
+                        None => find_pack(&manifest, &det)
+                            .map(|(n, _)| n.clone())
+                            .ok_or_else(|| {
+                                format!(
+                                    "detected language '{det}' has no matching model pack (use --model)"
+                                )
+                            })?,
+                    };
+                    (det, pack_file)
+                }
+            };
+
+            if !loaded.contains_key(&pack_file) {
+                // keep only the active pack in memory when switching languages
+                loaded.clear();
+                let pi = manifest
+                    .files
+                    .get(&pack_file)
+                    .ok_or_else(|| format!("unknown model pack: {pack_file}"))?;
+                let m = load_models(
+                    &pack_file,
+                    pi,
+                    &manifest,
+                    &cache_dir,
+                    &vad_path,
+                    para_path.as_deref(),
+                    args.threads,
+                    args.quiet,
+                )?;
+                loaded.insert(pack_file.clone(), m);
+            }
+
+            if matches!(mode, LangMode::Fixed(_)) && !args.quiet {
+                eprintln!("[{}/{}] {} ...", i + 1, files.len(), file.display());
+            }
+
+            let models = loaded.get(&pack_file).unwrap();
+            let model_name = pack_file.trim_end_matches(".tzf");
+            let ctx = Ctx {
+                models,
+                lang: &lang,
+                model_name,
+                beam: args.beam,
+                formats: &args.formats,
+                out_dir: &out_dir,
+                hotwords: args.hotwords.as_deref(),
+                quiet: args.quiet,
+            };
+            process_one(&ctx, file)
+        })();
+        match result {
             Ok(()) => ok += 1,
             Err(e) => {
                 failed += 1;
@@ -217,6 +335,90 @@ fn run() -> Result<ExitCode, String> {
     })
 }
 
+fn load_lid(
+    manifest: &Manifest,
+    cache_dir: &Path,
+    vad_path: &Path,
+    threads: usize,
+    quiet: bool,
+) -> Result<tinyasr::lid::Model, String> {
+    let info = manifest
+        .files
+        .get("tinylid.bin")
+        .ok_or_else(|| "manifest missing tinylid.bin".to_string())?;
+    let path = ensure_file("tinylid.bin", cache_dir, manifest, info, quiet)?;
+    let bytes = fs::read(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let mut model = tinyasr::lid::Model::from_bytes(&bytes)
+        .map_err(|e| format!("failed to load tinylid model: {e}"))?;
+    let vad_bytes = fs::read(vad_path).map_err(|e| format!("cannot read VAD model: {e}"))?;
+    model
+        .set_vad(&vad_bytes)
+        .map_err(|e| format!("failed to bind VAD to tinylid: {e}"))?;
+    model.set_threads(threads);
+    Ok(model)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn load_models(
+    pack_file: &str,
+    pack_info: &FileInfo,
+    manifest: &Manifest,
+    cache_dir: &Path,
+    vad_path: &Path,
+    para_path: Option<&Path>,
+    threads: usize,
+    quiet: bool,
+) -> Result<Models, String> {
+    let asr_path = ensure_file(pack_file, cache_dir, manifest, pack_info, quiet)?;
+    let mut models = Models::load_file(&asr_path, vad_path)
+        .map_err(|e| format!("failed to load model {pack_file}: {e}"))?;
+    if let Some(p) = para_path {
+        if let Err(e) = models.set_para_file(Some(p)) {
+            if !quiet {
+                eprintln!("warning: paragraph model not loaded: {e}");
+            }
+        }
+    }
+    models.set_threads(threads);
+    Ok(models)
+}
+
+/// One representative code per base language (drops script/dialect variants like
+/// `hi-Deva`, `ar-EG`, `sr_latn` when the pack also lists the base language).
+fn canonical_languages(languages: &[String]) -> Vec<String> {
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut out = Vec::new();
+    for l in languages {
+        let n = normalize_lang(l);
+        if n.is_empty() {
+            continue;
+        }
+        let base = n.split('-').next().unwrap_or(&n).to_string();
+        if seen.insert(base) {
+            out.push(l.clone());
+        }
+    }
+    out
+}
+
+fn manifest_candidates(manifest: &Manifest) -> Vec<String> {
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut out = Vec::new();
+    for info in manifest.files.values() {
+        for l in &info.languages {
+            let n = normalize_lang(l);
+            if n.is_empty() {
+                continue;
+            }
+            let base = n.split('-').next().unwrap_or(&n).to_string();
+            if seen.insert(base) {
+                out.push(l.clone());
+            }
+        }
+    }
+    out
+}
+
 struct Ctx<'a> {
     models: &'a Models,
     lang: &'a str,
@@ -228,11 +430,8 @@ struct Ctx<'a> {
     quiet: bool,
 }
 
-fn process_one(ctx: &Ctx, path: &Path, idx: usize, total: usize) -> Result<(), String> {
+fn process_one(ctx: &Ctx, path: &Path) -> Result<(), String> {
     let t0 = Instant::now();
-    if !ctx.quiet {
-        eprintln!("[{}/{}] {} ...", idx + 1, total, path.display());
-    }
 
     let mut tr = Transcription::new(ctx.models, ctx.lang, ctx.beam).map_err(|e| e)?;
     if let Some(hw) = ctx.hotwords {
