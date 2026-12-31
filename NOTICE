@@ -1,0 +1,28 @@
+tinyasr-windows
+Copyright 2026 tinyasr-windows contributors
+
+This repository is a fork of tinyasr:
+  https://github.com/dkaraush/tinyasr
+licensed under the Apache License, Version 2.0.
+
+Modifications relative to upstream:
+- Added the `cli/` crate (native Windows command-line front end): batch
+  transcription of files and folders, timestamped JSON/SRT/TXT output,
+  pure-Rust audio decoding and resampling, model cache/download with
+  checksum verification.
+- Added a Cargo workspace manifest and fat LTO release profile in
+  `Cargo.toml`.
+- Added GitHub Actions workflow for Windows release builds.
+- Added this Windows-focused README.
+
+The recognition engine in `src/` and `include/` is upstream tinyasr.
+Not affiliated with or endorsed by the tinyasr project or Telegram.
+
+Model files are downloaded at runtime by the user from the upstream
+Hugging Face repository (TelegramMessenger/TinyASR) and are not bundled
+in this repository. The tinyasr models are Apache-2.0; they were trained
+primarily on YODAS v3 (ESPnet, CC BY 3.0), and voice activity detection
+uses Silero VAD (MIT).
+
+Third-party Rust crates used by the CLI keep their own licenses (notably
+Symphonia and symphonia-opus, MPL-2.0).
