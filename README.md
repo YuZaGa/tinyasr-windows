@@ -2,7 +2,7 @@
 
 A native Windows command-line build of [tinyasr](https://github.com/dkaraush/tinyasr) — the ~35 MB offline speech-to-text model. Pure Rust, one `.exe`, no Python and no WSL.
 
-I built this for one use case: **batch-transcribing recorded lecture folders** into timestamped JSON / SRT / TXT for a note-taking pipeline. Sharing it in case someone needs the same thing on Windows. Background and benchmarks: [the write-up on my blog](https://yumngauhar.fyi/blog).
+I built this for one use case: **batch-transcribing recorded lecture folders** into timestamped JSON / SRT / TXT for a note-taking pipeline. Sharing it in case someone needs the same thing on Windows. Measured speed numbers are in [Performance](#performance) below.
 
 > Unofficial Windows build of [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr) (Apache-2.0). Not affiliated with or endorsed by the upstream project. Same engine and model files; this repo adds the Windows CLI, build and release setup. See [NOTICE](NOTICE).
 
@@ -129,7 +129,7 @@ Release builds in CI are produced by [`.github/workflows/windows.yml`](.github/w
 
 - Windows x64 only for the prebuilt binary (the CLI is plain Rust and should build on other platforms, but only Windows is tested/packaged).
 - One language per run; mixed-language files need the dominant language or manual splitting.
-- TinyASR recognises speech; it does not keep speaker labels or non-speech audio. For technical lectures, keep the slides in the loop (see the blog post for how I do that).
+- TinyASR recognises speech; it does not keep speaker labels or non-speech audio. For technical lectures, keep the slides in the loop alongside the transcript.
 - Model downloads need network access on first use. Set `HF_ENDPOINT` to use a Hugging Face mirror.
 - 64-bit x86 CPU with AVX2 recommended for the full SIMD kernels; older CPUs fall back to safer kernels automatically (the engine dispatches at runtime).
 
