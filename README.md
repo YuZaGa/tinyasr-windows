@@ -2,7 +2,7 @@
 
 A native Windows command-line build of [tinyasr](https://github.com/dkaraush/tinyasr) — the ~35 MB offline speech-to-text model. Pure Rust, one `.exe`, no Python and no WSL.
 
-If you want to run TinyASR on Windows and can't use the Linux/macOS setup — or just don't want to set up WSL or Python — this is meant to be the straightforward alternative: unzip one exe and point it at a file or a folder. I built it for **batch-transcribing recorded lecture folders** into timestamped JSON / SRT / TXT for a note-taking pipeline; sharing it in case someone needs the same thing on Windows.
+If you want to run TinyASR on Windows and can't use the Linux/macOS setup — or just don't want to set up WSL or Python — this is meant to be the straightforward alternative: unzip one exe and point it at a file or a folder. I built it for batch-transcribing recorded lectures into timestamped JSON / SRT / TXT for a note-taking pipeline, but any audio/video with speech works: meetings, interviews, podcasts, voice notes, screen recordings, downloaded talks — single files or whole folders.
 
 > Unofficial Windows build of [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr) (Apache-2.0). Not affiliated with or endorsed by the upstream project. Same engine and model files; this repo adds the Windows CLI, build and release setup. See [NOTICE](NOTICE).
 
@@ -23,8 +23,9 @@ The first run downloads the model pack for the language (~30–38 MB) plus the V
 ## What it does
 
 - **Batch transcription** — pass files or folders; media files are collected recursively and processed one at a time.
+- **Any speech audio/video** — recordings of meetings, interviews, podcasts, talks, voice memos, screen recordings, downloaded videos; MP4/M4A/AAC, WebM/MKV/Opus, MP3, WAV, FLAC, OGG/Vorbis and other formats.
 - **Timestamped output** — `json` (segments + word timestamps), `srt`, `txt`. Pick formats with `--format`.
-- **Self-contained** — audio/video decoding is built in (MP4/M4A/AAC, WebM/MKV/Opus, MP3, WAV, FLAC, OGG/Vorbis, …), resampled to 16 kHz mono in streaming mode so long lectures don't fill up RAM.
+- **Self-contained** — decoding is built in and audio is resampled to 16 kHz mono in streaming mode so long recordings don't fill up RAM.
 - **One language per run** — TinyASR does one language at a time: `en`, `hi`, `es`, `ru`, `zh`, `ja`, … (76 language codes across 41 packs; run `--list-languages`).
 - **Same accuracy as upstream** — same model files, same beam default (4), same VAD; `--threads` does not change the text.
 
